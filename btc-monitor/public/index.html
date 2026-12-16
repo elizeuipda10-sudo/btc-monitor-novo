@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Monitor Institucional</title>
+<style>
+:root{--bg:#10151c;--card:#18202a;--line:#2a3542;--tx:#e8edf3;--mu:#8b99a8;--ok:#3ecf8e;--bad:#ef5b5b;--warn:#f2b84b;--ac:#5aa9ff}
+*{box-sizing:border-box}body{margin:0 auto;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif;padding:16px;max-width:1000px}
+h2{font-size:15px;margin:0 0 10px}section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}#preco{font-size:38px;font-weight:700}.st{color:var(--mu);font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:5px}.dot.on{background:var(--ok)}
+button{background:#263241;color:var(--tx);border:1px solid var(--line);border-radius:7px;padding:9px 14px;cursor:pointer;font:inherit}
+button.go{background:var(--ok);color:#06210f;border:0;font-weight:700}button.stop{background:var(--bad);color:#2a0606;border:0;font-weight:700}
+textarea{width:100%;min-height:220px;background:#0e131a;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:8px;font:13px ui-monospace,monospace}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.err{color:var(--bad);font-size:13px;margin-top:8px}.warn{color:var(--warn);font-size:13px;margin-top:8px}
+.sc{border-top:1px solid var(--line);padding:10px 0}.badge{display:inline-block;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:600;background:#2a3542}
+.b-confirmado{background:var(--ok);color:#06210f}.b-em_desenvolvimento{background:var(--warn);color:#2a1d00}.b-invalidado{background:var(--bad);color:#2a0606}
+table{width:100%;border-collapse:collapse;margin-top:6px}td,th{padding:3px 6px;text-align:left;font-size:13px;vertical-align:top}th{color:var(--mu);font-weight:500}
+.al{border-top:1px solid var(--line);padding:6px 0;font-size:13px}.al b{color:var(--ac)}.scroll{overflow-x:auto}
+</style></head><body>
+<section class="top"><div><div class="st">BTCUSDT Perpétuo · Binance Futures</div><div id="preco">—</div>
+ <div class="st"><span class="dot" id="d1"></span><span id="s1">conectando…</span> &nbsp; <span class="dot" id="d2"></span><span id="s2"></span></div></div>
+ <div><div id="mon" class="st" style="margin-bottom:6px"></div><button class="stop" onclick="mon(false)">INTERROMPER MONITORAMENTO</button> <button onclick="mon(true)">Retomar</button></div></section>
+
+<section><h2>Planejamento (JSON gerado pelo ChatGPT)</h2>
+ <textarea id="txt" placeholder="Cole aqui o JSON completo do planejamento…"></textarea>
+ <div class="row"><button class="go" onclick="imp()">IMPORTAR PLANEJAMENTO E INICIAR MONITORAMENTO</button></div><div id="msg"></div></section>
+
+<section><h2>Cenários</h2><div id="plan" class="st">Nenhum planejamento importado.</div></section>
+<section><h2>Últimos alertas</h2><div id="al" class="st">Nenhum alerta ainda.</div><div class="row"><button onclick="teste()">Testar Telegram</button></div></section>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api=(u,m='GET',b)=>fetch('/api/'+u,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(async r=>({s:r.status,j:await r.json()}));
+const ST={aguardando:'Aguardando',em_desenvolvimento:'Em desenvolvimento',confirmado:'Confirmado',invalidado:'Invalidado',superado:'Superado (alternativo ativo)'};
+const FN={perda:'perda',rompimento:'rompimento',confirmacao:'confirmação',alvo:'alvo',monitoramento:'monitoramento',alerta_enfraquecimento:'alerta de enfraquecimento',invalidacao_da_tese:'invalidação da tese',stop_operacional:'stop operacional',ativacao_cenario_alternativo:'ativação de cenário',invalidacao_estrutural_definitiva:'invalidação estrutural'};
+const SS={pendente:'aguardando',cruzado:'cruzado (sem fechamento)',fechado:'fechado — aguardando reteste',ok:'cumprido'};
+const f=n=>n==null?'—':Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const nv=x=>x.lo===x.hi?f(x.lo):f(x.lo)+' – '+f(x.hi);
+const vis=(t,side)=>['alvo'].includes(t)?'alvo':side==='above'?'resistência':'suporte';
+async function tick(){try{const {j:s}=await api('state'),L=s.live,D=s.db;
+ $('preco').textContent=L.price?'US$ '+L.price.toLocaleString('pt-BR',{minimumFractionDigits:2}):'—';
+ const on=L.ws&&L.age!==null&&L.age<15000;$('d1').className='dot'+(on?' on':'');$('s1').textContent='Binance: '+(on?'conectada':'reconectando…'+(L.err?' ('+L.err+')':''));
+ $('d2').className='dot'+(L.tg=='ok'?' on':'');$('s2').textContent='Telegram: '+L.tg;
+ $('mon').innerHTML='Monitoramento: <b style="color:var(--'+(D.config.ativo?'ok':'warn')+')">'+(D.config.ativo?'ATIVO':'INTERROMPIDO')+'</b>';
+ const P=D.plan;$('plan').innerHTML=!P?'Nenhum planejamento importado.':`<div>${esc(P.ativo)} · ${esc(P.mercado)} · análise ${esc(P.data_analise)} · ref. ${f(P.preco_referencia)}</div>`+P.cenarios.map(c=>`<div class="sc"><b>${esc(c.id)} — ${esc(c.nome)}</b> <span class="badge b-${c.status}">${ST[c.status]}</span> <span class="st">${esc(c.dir)} · ${esc(c.prioridade)}${c.motivo?' · '+esc(c.motivo):''}</span>
+ <div class="scroll"><table><tr><th>#</th><th>Função</th><th>Leitura</th><th>Nível</th><th>TF</th><th>Situação</th><th>Condição</th></tr>`+c.steps.map((s,i)=>`<tr><td>${s.ordem}</td><td>${FN[s.tipo]}</td><td>${vis(s.tipo,s.side)}</td><td>${nv(s)}</td><td>${s.tf}</td><td>${s.tipo==='monitoramento'?'informativo':(c.dir==='neutra'?'':(i<c.cur||s.st==='ok'?'cumprido':i===c.cur?'<b>'+SS[s.st]+'</b>':'aguardando etapa anterior'))}</td><td>${esc(s.condicao)}</td></tr>`).join('')+
+ c.inv.map(x=>`<tr><td>·</td><td>${FN[x.tipo]||esc(x.tipo)}</td><td>${x.tipo==='stop_operacional'?'stop':'—'}</td><td>${x.lo==null?'não definido':f(x.lo)}</td><td>${x.tf||''}</td><td>${x.flag?'disparado':''}</td><td>${esc(x.condicao)}</td></tr>`).join('')+
+ `</table></div>`+(c.conf.filter(x=>x.nivel==null).length?`<div class="st">Confirmações de fluxo: ${c.conf.filter(x=>x.nivel==null).map(x=>esc(x.condicao)).join(' · ')} (CVD/OI indisponíveis no robô)</div>`:'')+`</div>`).join('');
+ $('al').innerHTML=D.alerts.slice(0,20).map(a=>`<div class="al"><b>${esc(a.tipo)}</b> — cenário ${esc(a.cen)} ${esc(a.nivel)} · preço ${f(a.preco)} · ${new Date(a.t).toLocaleString('pt-BR')}</div>`).join('')||'Nenhum alerta ainda.';
+}catch(e){$('s1').textContent='Servidor indisponível'}}
+async function imp(){const {s,j}=await api('plan','POST',{json:$('txt').value});
+ $('msg').innerHTML=(j.erros||[]).map(e=>`<div class="err">✘ ${esc(e)}</div>`).join('')+(j.avisos||[]).map(e=>`<div class="warn">⚠ ${esc(e)}</div>`).join('')+(s==200?'<div class="st" style="margin-top:8px">Planejamento importado. Monitoramento ativo.</div>':'');
+ if(s==200)$('txt').value='';tick()}
+const mon=a=>api('monitor','POST',{ativo:a}).then(tick);
+const teste=()=>api('test-telegram','POST',{}).then(({j})=>{alert(j.ok?'Mensagem enviada ao Telegram.':'Falhou. Verifique TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID.');tick()});
+tick();setInterval(tick,2000);
+</script></body></html>
