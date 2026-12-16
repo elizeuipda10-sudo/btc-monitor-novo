@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: btc-monitor
+    runtime: node
+    plan: free
+    region: frankfurt   # Binance bloqueia IPs dos EUA; evite Oregon/Ohio
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - {key: TELEGRAM_BOT_TOKEN, sync: false}
+      - {key: TELEGRAM_CHAT_ID, sync: false}
+      - {key: APP_PASSWORD, sync: false}
